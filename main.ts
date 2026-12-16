@@ -10,8 +10,9 @@
 //    plain hourly momentum was weak except after +2% hours. So the bot buys
 //    only deep washouts: drawdown from the trailing high <= -6%, with the
 //    last hour no longer in free fall (return > -0.5%), sized at the 25%
-//    weight cap. Exits: +4% take-profit, -6% stop, or 18 hours held,
-//    whichever first, then a 6-hour cooldown before the symbol can re-enter.
+//    weight cap. Exits: +4% take-profit, a 2% trailing stop once the bounce
+//    has gained at least 2%, -6% stop, or 18 hours held, whichever first,
+//    then a 6-hour cooldown before the symbol can re-enter.
 //
 // 2. Momentum base with a cash brake. The top 3 symbols by trailing-24h
 //    return share a 60% gross allocation, rebalanced every 12 hours — but
@@ -33,6 +34,8 @@ import { runBars, type BarsState, type OrderInput } from './vendor/makefun-bars.
 const DIP_DRAWDOWN = -0.06; // close vs trailing-24h high
 const DIP_WEIGHT = 0.25; // the harness max weight
 const TAKE_PROFIT = 0.04;
+const TRAIL_ARM = 0.02; // trailing stop arms after a +2% bounce
+const TRAIL_GIVEBACK = 0.02; // ...and exits on a 2% retrace from the peak
 const STOP_LOSS = -0.06;
 const MAX_HOLD_BARS = 18;
 const COOLDOWN_BARS = 6;
@@ -51,6 +54,7 @@ interface DipState {
   entryPx: number;
   entryBar: number;
   coolUntil: number;
+  peakGain: number;
 }
 
 const closes = new Map<string, number[]>();
@@ -116,13 +120,15 @@ await runBars({
       const dip = dips.get(symbol);
       if (dip?.state === 'in') {
         const gain = px / dip.entryPx - 1;
-        if (gain >= TAKE_PROFIT || gain <= STOP_LOSS || bar - dip.entryBar >= MAX_HOLD_BARS) {
-          dips.set(symbol, { state: 'cool', entryPx: px, entryBar: bar, coolUntil: bar + COOLDOWN_BARS });
+        dip.peakGain = Math.max(dip.peakGain, gain);
+        const trailed = dip.peakGain >= TRAIL_ARM && gain <= dip.peakGain - TRAIL_GIVEBACK;
+        if (gain >= TAKE_PROFIT || trailed || gain <= STOP_LOSS || bar - dip.entryBar >= MAX_HOLD_BARS) {
+          dips.set(symbol, { state: 'cool', entryPx: px, entryBar: bar, coolUntil: bar + COOLDOWN_BARS, peakGain: 0 });
         } else {
           target.set(symbol, DIP_WEIGHT);
         }
       } else if ((!dip || bar >= dip.coolUntil) && drawdown <= DIP_DRAWDOWN && lastRet > -0.005) {
-        dips.set(symbol, { state: 'in', entryPx: px, entryBar: bar, coolUntil: 0 });
+        dips.set(symbol, { state: 'in', entryPx: px, entryBar: bar, coolUntil: 0, peakGain: 0 });
         target.set(symbol, DIP_WEIGHT);
       }
     }
