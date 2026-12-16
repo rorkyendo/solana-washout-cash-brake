@@ -32,8 +32,9 @@ caps (25% max weight per symbol, 10 bps fee + 5 bps slippage per side):
 
 - **Washout sleeve:** buy a symbol at the 25% cap when it closes at least
   6% below its trailing-24h high and the last hour is no longer in free
-  fall (return > -0.5%). Exit on +4% take-profit, -6% stop, or 18 hours
-  held, then a 6-hour cooldown before re-entry.
+  fall (return > -0.5%). Exit on +4% take-profit, a 2% trailing stop once
+  the bounce has gained at least 2%, -6% stop, or 18 hours held, then a
+  6-hour cooldown before re-entry.
 - **Momentum base with a cash brake:** the top 3 symbols by trailing-24h
   return share 60% gross, rebalanced every 12 hours, only while the
   equal-weight index trades above its 24h EMA. An activity floor deploys a
